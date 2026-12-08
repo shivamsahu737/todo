@@ -58,14 +58,27 @@ class PlanStore(
     fun addItem(
         tab: PlannerTab,
         text: String,
+        subtaskTexts: List<String> = emptyList(),
         today: LocalDate = LocalDate.now()
-    ) = update { Planner.addItem(it, tab, text, today) }
+    ) = update { Planner.addItem(it, tab, text, subtaskTexts, today) }
 
     fun toggleItem(id: String) =
         update { Planner.toggleItem(it, id) }
 
     fun updateItemText(id: String, text: String) =
         update { Planner.updateItemText(it, id, text) }
+
+    fun addSubtask(itemId: String, text: String) =
+        update { Planner.addSubtask(it, itemId, text) }
+
+    fun toggleSubtask(itemId: String, subtaskId: String) =
+        update { Planner.toggleSubtask(it, itemId, subtaskId) }
+
+    fun updateSubtaskText(itemId: String, subtaskId: String, text: String) =
+        update { Planner.updateSubtaskText(it, itemId, subtaskId, text) }
+
+    fun deleteSubtask(itemId: String, subtaskId: String) =
+        update { Planner.deleteSubtask(it, itemId, subtaskId) }
 
     fun moveItemToTab(id: String, targetTab: PlannerTab, today: LocalDate = LocalDate.now()) =
         update { Planner.moveItemToTab(it, id, targetTab, today) }

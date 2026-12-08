@@ -115,8 +115,19 @@ class PlannerTests {
             )
         )
         doc = Planner.addItem(doc, PlannerTab.TODAY, "Write code", today = today, id = "i1", nowMillis = 123L)
+        doc = Planner.addSubtask(doc, "i1", "Tests", subtaskId = "s1")
         val restored = PlanSerializer.fromJson(PlanSerializer.toJson(doc)).getOrThrow()
         assertEquals(doc, restored)
+
+        // Ensure v2 JSON without "subtasks" field deserializes safely to emptyList()
+        val legacyV2 = """
+            {
+              "version": 2,
+              "items": [{"id": "x1", "text": "Legacy v2", "scope": "day", "periodKey": "2026-12-08", "done": false}]
+            }
+        """.trimIndent()
+        val parsedLegacy = PlanSerializer.fromJson(legacyV2).getOrThrow()
+        assertEquals(0, parsedLegacy.items.first().subtasks.size)
 
         val v1Json = """
             {
@@ -130,5 +141,45 @@ class PlannerTests {
         assertEquals(2, migrated.version)
         assertEquals(3, migrated.items.size)
         assertTrue(PlanSerializer.fromJson("{bad").isFailure)
+    }
+
+    @Test
+    fun subtasks_autoCompleteParentWhenAllDone_andUncompleteWhenUnchecked() {
+        var doc = PlanDoc()
+        doc = Planner.addItem(
+            doc = doc,
+            tab = PlannerTab.TODAY,
+            text = "Ship release",
+            subtaskTexts = listOf("Write code", "Run tests"),
+            today = today,
+            id = "p1"
+        )
+        val created = doc.items.first()
+        assertEquals(2, created.subtasks.size)
+        assertFalse(created.done)
+
+        val s1 = created.subtasks[0].id
+        val s2 = created.subtasks[1].id
+
+        doc = Planner.toggleSubtask(doc, "p1", s1)
+        assertFalse(doc.items.first().done)
+
+        // Checking the last subtask auto-completes parent
+        doc = Planner.toggleSubtask(doc, "p1", s2)
+        assertTrue(doc.items.first().done)
+
+        // Unchecking a subtask un-completes parent
+        doc = Planner.toggleSubtask(doc, "p1", s1)
+        assertFalse(doc.items.first().done)
+
+        // Adding a new subtask while done also keeps parent open
+        doc = Planner.toggleSubtask(doc, "p1", s1)
+        assertTrue(doc.items.first().done)
+        doc = Planner.addSubtask(doc, "p1", "Verify APK", subtaskId = "s3")
+        assertFalse(doc.items.first().done)
+
+        // Deleting the only unchecked subtask auto-completes parent again
+        doc = Planner.deleteSubtask(doc, "p1", "s3")
+        assertTrue(doc.items.first().done)
     }
 }

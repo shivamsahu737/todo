@@ -69,12 +69,19 @@ enum class TextSize {
     LARGE
 }
 
+data class Subtask(
+    val id: String = UUID.randomUUID().toString(),
+    val text: String,
+    val done: Boolean = false
+)
+
 data class TodoItem(
     val id: String = UUID.randomUUID().toString(),
     val text: String,
     val scope: ItemScope,
     val periodKey: String,
     val order: Int = 0,
+    val subtasks: List<Subtask> = emptyList(),
     val done: Boolean = false,
     val doneAt: Long? = null,
     val createdAt: Long = System.currentTimeMillis(),

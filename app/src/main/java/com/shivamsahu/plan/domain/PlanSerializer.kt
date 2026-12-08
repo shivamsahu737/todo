@@ -35,6 +35,12 @@ object PlanSerializer {
                 !it.text.isNullOrBlank() &&
                 !it.periodKey.isNullOrBlank() &&
                 it.scope != null
+        }.map { item ->
+            @Suppress("USELESS_ELVIS")
+            val cleanSubtasks = (item.subtasks ?: emptyList()).filter { sub ->
+                !sub.id.isNullOrBlank() && !sub.text.isNullOrBlank()
+            }
+            item.copy(subtasks = cleanSubtasks)
         }
 
         @Suppress("USELESS_ELVIS")

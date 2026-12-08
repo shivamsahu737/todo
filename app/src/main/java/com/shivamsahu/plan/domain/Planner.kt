@@ -74,6 +74,7 @@ object Planner {
         doc: PlanDoc,
         tab: PlannerTab,
         text: String,
+        subtaskTexts: List<String> = emptyList(),
         today: LocalDate = LocalDate.now(),
         id: String = UUID.randomUUID().toString(),
         nowMillis: Long = System.currentTimeMillis()
@@ -82,12 +83,17 @@ object Planner {
         if (clean.isEmpty()) return doc
         val existing = allItemsForTab(doc, tab, today)
         val nextOrder = (existing.maxOfOrNull { it.order } ?: -1) + 1
+        val subtasks = subtaskTexts
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .map { Subtask(text = it) }
         val item = TodoItem(
             id = id,
             text = clean,
             scope = scopeForTab(tab),
             periodKey = periodKeyForTab(tab, today, doc.settings.weekStartsSunday),
             order = nextOrder,
+            subtasks = subtasks,
             done = false,
             doneAt = null,
             createdAt = nowMillis
@@ -117,6 +123,87 @@ object Planner {
             }
         )
     }
+
+    fun addSubtask(
+        doc: PlanDoc,
+        itemId: String,
+        text: String,
+        subtaskId: String = UUID.randomUUID().toString()
+    ): PlanDoc {
+        val clean = text.trim()
+        if (clean.isEmpty()) return doc
+        return doc.copy(
+            items = doc.items.map { item ->
+                if (item.id == itemId) {
+                    val nextSubtasks = item.subtasks + Subtask(id = subtaskId, text = clean, done = false)
+                    item.copy(
+                        subtasks = nextSubtasks,
+                        done = false,
+                        doneAt = null
+                    )
+                } else item
+            }
+        )
+    }
+
+    fun toggleSubtask(
+        doc: PlanDoc,
+        itemId: String,
+        subtaskId: String,
+        nowMillis: Long = System.currentTimeMillis()
+    ): PlanDoc = doc.copy(
+        items = doc.items.map { item ->
+            if (item.id == itemId) {
+                val nextSubtasks = item.subtasks.map { sub ->
+                    if (sub.id == subtaskId) sub.copy(done = !sub.done) else sub
+                }
+                val allDone = nextSubtasks.isNotEmpty() && nextSubtasks.all { it.done }
+                item.copy(
+                    subtasks = nextSubtasks,
+                    done = allDone,
+                    doneAt = if (allDone) (item.doneAt ?: nowMillis) else null
+                )
+            } else item
+        }
+    )
+
+    fun updateSubtaskText(
+        doc: PlanDoc,
+        itemId: String,
+        subtaskId: String,
+        text: String
+    ): PlanDoc {
+        val clean = text.trim()
+        if (clean.isEmpty()) return doc
+        return doc.copy(
+            items = doc.items.map { item ->
+                if (item.id == itemId) {
+                    item.copy(subtasks = item.subtasks.map { sub ->
+                        if (sub.id == subtaskId) sub.copy(text = clean) else sub
+                    })
+                } else item
+            }
+        )
+    }
+
+    fun deleteSubtask(
+        doc: PlanDoc,
+        itemId: String,
+        subtaskId: String,
+        nowMillis: Long = System.currentTimeMillis()
+    ): PlanDoc = doc.copy(
+        items = doc.items.map { item ->
+            if (item.id == itemId) {
+                val nextSubtasks = item.subtasks.filterNot { it.id == subtaskId }
+                val nextDone = if (nextSubtasks.isEmpty()) item.done else nextSubtasks.all { it.done }
+                item.copy(
+                    subtasks = nextSubtasks,
+                    done = nextDone,
+                    doneAt = if (nextDone) (item.doneAt ?: nowMillis) else null
+                )
+            } else item
+        }
+    )
 
     fun moveItemToTab(
         doc: PlanDoc,

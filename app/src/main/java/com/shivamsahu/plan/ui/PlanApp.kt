@@ -242,8 +242,8 @@ fun PlanApp(
             AddTaskSheet(
                 initialTab = currentTab,
                 onDismiss = { showAddSheet = false },
-                onAdd = { targetTab, text ->
-                    store.addItem(targetTab, text, todayDate)
+                onAdd = { targetTab, text, subtasks ->
+                    store.addItem(targetTab, text, subtasks, todayDate)
                     val targetIdx = tabs.indexOf(targetTab)
                     if (targetIdx != pagerState.currentPage && targetIdx >= 0) {
                         scope.launch { pagerState.animateScrollToPage(targetIdx) }

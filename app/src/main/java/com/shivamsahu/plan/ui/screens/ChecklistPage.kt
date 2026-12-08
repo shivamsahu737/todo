@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -47,7 +46,6 @@ import com.shivamsahu.plan.domain.ListDensity
 import com.shivamsahu.plan.domain.PlanDoc
 import com.shivamsahu.plan.domain.Planner
 import com.shivamsahu.plan.domain.PlannerTab
-import com.shivamsahu.plan.domain.TodoItem
 import com.shivamsahu.plan.ui.components.ChecklistCard
 import com.shivamsahu.plan.ui.components.ItemActionSheet
 import com.shivamsahu.plan.ui.theme.LocalPlanStyle
@@ -80,7 +78,8 @@ fun ChecklistPage(
         reorderMode = false
     }
 
-    var editingItem by remember { mutableStateOf<TodoItem?>(null) }
+    var editingItemId by remember { mutableStateOf<String?>(null) }
+    var expandedIds by remember(tab) { mutableStateOf(emptySet<String>()) }
 
     var draggingId by remember { mutableStateOf<String?>(null) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
@@ -274,15 +273,27 @@ fun ChecklistPage(
             ) {
                 itemsIndexed(visibleItems, key = { _, item -> item.id }) { index, item ->
                     val isDragging = draggingId == item.id
+                    val isExpanded = item.id in expandedIds
                     ChecklistCard(
                         text = item.text,
                         done = item.done,
+                        subtasks = item.subtasks,
+                        expanded = isExpanded,
                         quickMoveLabel = quickMoveTarget.label,
                         reorderMode = reorderMode,
                         canMoveUp = index > 0,
                         canMoveDown = index < visibleItems.lastIndex,
                         onToggle = { store.toggleItem(item.id) },
-                        onClick = { editingItem = item },
+                        onClick = { editingItemId = item.id },
+                        onToggleExpand = {
+                            expandedIds = if (isExpanded) {
+                                expandedIds - item.id
+                            } else {
+                                expandedIds + item.id
+                            }
+                        },
+                        onToggleSubtask = { subtaskId -> store.toggleSubtask(item.id, subtaskId) },
+                        onAddSubtask = { subText -> store.addSubtask(item.id, subText) },
                         onSwipeMove = {
                             val snapshot = item
                             store.moveItemToTab(item.id, quickMoveTarget, today)
@@ -335,21 +346,28 @@ fun ChecklistPage(
         }
     }
 
-    editingItem?.let { item ->
-        val idx = visibleItems.indexOfFirst { it.id == item.id }
+    val editingItem = editingItemId?.let { id -> doc.items.firstOrNull { it.id == id } }
+    if (editingItem != null) {
+        val idx = visibleItems.indexOfFirst { it.id == editingItem.id }
         ItemActionSheet(
-            item = item,
+            item = editingItem,
             currentTab = tab,
             canMoveUp = idx > 0,
             canMoveDown = idx in 0 until visibleItems.lastIndex,
-            onDismiss = { editingItem = null },
-            onSaveText = { updated -> store.updateItemText(item.id, updated) },
-            onMoveToTab = { target -> store.moveItemToTab(item.id, target, today) },
-            onMoveUp = { store.shiftItemOrder(tab, item.id, -1, today) },
-            onMoveDown = { store.shiftItemOrder(tab, item.id, +1, today) },
+            onDismiss = { editingItemId = null },
+            onSaveText = { updated -> store.updateItemText(editingItem.id, updated) },
+            onAddSubtask = { subText ->
+                store.addSubtask(editingItem.id, subText)
+                expandedIds = expandedIds + editingItem.id
+            },
+            onToggleSubtask = { subId -> store.toggleSubtask(editingItem.id, subId) },
+            onDeleteSubtask = { subId -> store.deleteSubtask(editingItem.id, subId) },
+            onMoveToTab = { target -> store.moveItemToTab(editingItem.id, target, today) },
+            onMoveUp = { store.shiftItemOrder(tab, editingItem.id, -1, today) },
+            onMoveDown = { store.shiftItemOrder(tab, editingItem.id, +1, today) },
             onDelete = {
-                val snapshot = item
-                store.deleteItem(item.id)
+                val snapshot = editingItem
+                store.deleteItem(editingItem.id)
                 onSwipeActionFeedback("Deleted") {
                     store.restoreItem(snapshot)
                 }
