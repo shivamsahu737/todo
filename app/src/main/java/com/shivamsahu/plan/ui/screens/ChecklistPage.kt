@@ -51,12 +51,12 @@ import com.shivamsahu.plan.ui.components.ItemActionSheet
 import com.shivamsahu.plan.ui.theme.LocalPlanStyle
 import com.shivamsahu.plan.ui.theme.PlanCardRadius
 import com.shivamsahu.plan.ui.theme.PlanTapSize
-import java.time.LocalDate
+import java.time.ZonedDateTime
 
 @Composable
 fun ChecklistPage(
     tab: PlannerTab,
-    today: LocalDate,
+    now: ZonedDateTime,
     doc: PlanDoc,
     store: PlanStore,
     onOpenSettings: () -> Unit,
@@ -66,11 +66,12 @@ fun ChecklistPage(
     val style = LocalPlanStyle.current
     val colors = style.colors
     val density = LocalDensity.current
+    val today = now.toLocalDate()
 
     val allItems = Planner.allItemsForTab(doc, tab, today)
     val visibleItems = Planner.visibleItemsForTab(doc, tab, today)
     val doneCount = allItems.count { it.done }
-    val totalCount = allItems.size
+    val timeProgress = Dates.timeProgressForTab(tab, now, doc.settings.weekStartsSunday)
     val yesterdayItems = if (tab == PlannerTab.TODAY) Planner.yesterdayUnchecked(doc, today) else emptyList()
 
     var reorderMode by remember(tab) { mutableStateOf(false) }
@@ -134,19 +135,18 @@ fun ChecklistPage(
             }
         }
 
-        // Progress + quick controls
-        if ((doc.settings.showProgress && totalCount > 0) || visibleItems.size >= 2 || doneCount > 0) {
+        // Time progress + quick controls
+        if (doc.settings.showProgress || visibleItems.size >= 2 || doneCount > 0) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (doc.settings.showProgress && totalCount > 0) {
-                    val progressTarget = doneCount.toFloat() / totalCount.toFloat()
+                if (doc.settings.showProgress) {
                     val animatedProgress by animateFloatAsState(
-                        targetValue = progressTarget,
-                        label = "tabProgress"
+                        targetValue = timeProgress.fraction,
+                        label = "timeProgress"
                     )
                     Box(
                         modifier = Modifier
@@ -171,9 +171,10 @@ fun ChecklistPage(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = if (totalCount > 0) "$doneCount of $totalCount done" else "",
+                        text = if (doc.settings.showProgress) timeProgress.label else "",
                         style = MaterialTheme.typography.labelMedium,
-                        color = colors.muted
+                        color = colors.muted,
+                        modifier = Modifier.weight(1f)
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         if (doneCount > 0) {

@@ -60,7 +60,7 @@ import com.shivamsahu.plan.ui.theme.PlanTapSize
 import com.shivamsahu.plan.ui.theme.PlanTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.time.LocalDate
+import java.time.ZonedDateTime
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -79,11 +79,12 @@ fun PlanApp(
 
     var showSettings by remember { mutableStateOf(false) }
     var showAddSheet by remember { mutableStateOf(false) }
-    var todayDate by remember { mutableStateOf(LocalDate.now()) }
+    var nowDateTime by remember { mutableStateOf(ZonedDateTime.now()) }
+    val todayDate = nowDateTime.toLocalDate()
 
     LaunchedEffect(Unit) {
         while (true) {
-            todayDate = LocalDate.now()
+            nowDateTime = ZonedDateTime.now()
             delay(30_000L)
         }
     }
@@ -214,7 +215,7 @@ fun PlanApp(
                         ) { page ->
                             ChecklistPage(
                                 tab = tabs[page],
-                                today = todayDate,
+                                now = nowDateTime,
                                 doc = doc,
                                 store = store,
                                 onOpenSettings = { showSettings = true },

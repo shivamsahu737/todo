@@ -363,7 +363,7 @@ fun SettingsScreen(
             HorizontalDivider(color = colors.line)
 
             SettingToggleRow(
-                title = "Show progress bar",
+                title = "Show time progress",
                 checked = settings.showProgress,
                 onCheckedChange = { store.updateSettings(settings.copy(showProgress = it)) }
             )
