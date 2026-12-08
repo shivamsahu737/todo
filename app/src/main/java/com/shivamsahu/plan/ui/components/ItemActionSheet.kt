@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -105,12 +103,10 @@ fun ItemActionSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
-                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             OutlinedTextField(
                 value = text,
@@ -213,7 +209,7 @@ fun ItemActionSheet(
                     OutlinedTextField(
                         value = newSubtaskText,
                         onValueChange = { newSubtaskText = it },
-                        placeholder = { Text("Add subtask", color = colors.muted) },
+                        placeholder = { Text("Add a subtask...", color = colors.muted) },
                         singleLine = true,
                         shape = RoundedCornerShape(PlanCardRadius),
                         colors = OutlinedTextFieldDefaults.colors(
@@ -230,20 +226,19 @@ fun ItemActionSheet(
                         keyboardActions = KeyboardActions(onDone = { submitSubtask() }),
                         modifier = Modifier.weight(1f)
                     )
-                    if (newSubtaskText.isNotBlank()) {
-                        IconButton(
-                            onClick = { submitSubtask() },
-                            modifier = Modifier
-                                .size(PlanTapSize)
-                                .clip(RoundedCornerShape(PlanCardRadius))
-                                .background(colors.accentSoft)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = "Add subtask",
-                                tint = colors.accent
-                            )
-                        }
+                    IconButton(
+                        onClick = { submitSubtask() },
+                        enabled = newSubtaskText.isNotBlank(),
+                        modifier = Modifier
+                            .size(PlanTapSize)
+                            .clip(RoundedCornerShape(PlanCardRadius))
+                            .background(if (newSubtaskText.isNotBlank()) colors.accentSoft else colors.bg)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = "Add subtask",
+                            tint = if (newSubtaskText.isNotBlank()) colors.accent else colors.muted
+                        )
                     }
                 }
             }

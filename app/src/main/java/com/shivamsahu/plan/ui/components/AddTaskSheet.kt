@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -102,12 +100,10 @@ fun AddTaskSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
-                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
                 text = "New checkbox",
@@ -148,12 +144,13 @@ fun AddTaskSheet(
 
             // Subtasks section (optional)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Subtasks (optional)",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.muted
+                )
+
                 if (draftSubtasks.isNotEmpty()) {
-                    Text(
-                        text = "Subtasks",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.muted
-                    )
                     draftSubtasks.forEachIndexed { idx, sub ->
                         Row(
                             modifier = Modifier
@@ -192,7 +189,7 @@ fun AddTaskSheet(
                     OutlinedTextField(
                         value = subtaskDraft,
                         onValueChange = { subtaskDraft = it },
-                        placeholder = { Text("Add subtask (optional)", color = colors.muted) },
+                        placeholder = { Text("Add a subtask...", color = colors.muted) },
                         singleLine = true,
                         shape = RoundedCornerShape(PlanCardRadius),
                         colors = OutlinedTextFieldDefaults.colors(
@@ -209,20 +206,19 @@ fun AddTaskSheet(
                         keyboardActions = KeyboardActions(onDone = { appendDraftSubtask() }),
                         modifier = Modifier.weight(1f)
                     )
-                    if (subtaskDraft.isNotBlank()) {
-                        IconButton(
-                            onClick = { appendDraftSubtask() },
-                            modifier = Modifier
-                                .size(PlanTapSize)
-                                .clip(RoundedCornerShape(PlanCardRadius))
-                                .background(colors.accentSoft)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = "Add subtask",
-                                tint = colors.accent
-                            )
-                        }
+                    IconButton(
+                        onClick = { appendDraftSubtask() },
+                        enabled = subtaskDraft.isNotBlank(),
+                        modifier = Modifier
+                            .size(PlanTapSize)
+                            .clip(RoundedCornerShape(PlanCardRadius))
+                            .background(if (subtaskDraft.isNotBlank()) colors.accentSoft else colors.bg)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = "Add subtask",
+                            tint = if (subtaskDraft.isNotBlank()) colors.accent else colors.muted
+                        )
                     }
                 }
             }
