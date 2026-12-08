@@ -3,17 +3,29 @@ package com.shivamsahu.plan.domain
 import com.google.gson.annotations.SerializedName
 import java.util.UUID
 
-typealias PlanId = String
-typealias DayKey = String
-typealias WeekKey = String
-typealias MonthKey = String
+enum class ItemScope {
+    @SerializedName("day")
+    DAY,
 
-enum class DayKind {
-    @SerializedName("must")
-    MUST,
+    @SerializedName("week")
+    WEEK,
 
-    @SerializedName("nice")
-    NICE
+    @SerializedName("month")
+    MONTH
+}
+
+enum class PlannerTab(val label: String, val shortLabel: String) {
+    @SerializedName("today")
+    TODAY("Today", "Today"),
+
+    @SerializedName("tomorrow")
+    TOMORROW("Tomorrow", "Tomorrow"),
+
+    @SerializedName("week")
+    WEEK("This Week", "Week"),
+
+    @SerializedName("month")
+    MONTH("This Month", "Month")
 }
 
 enum class ThemeMode {
@@ -24,63 +36,69 @@ enum class ThemeMode {
     LIGHT,
 
     @SerializedName("dark")
-    DARK
+    DARK,
+
+    @SerializedName("black")
+    BLACK
 }
 
-data class Slot(
-    val start: String,
-    val minutes: Int = 25
-)
+enum class CheckboxStyle {
+    @SerializedName("circle")
+    CIRCLE,
 
-data class Outcome(
-    val id: PlanId = UUID.randomUUID().toString(),
-    val month: MonthKey,
-    val text: String,
-    val done: Boolean = false,
-    val createdAt: Long = System.currentTimeMillis(),
-    val carriedFrom: MonthKey? = null
-)
+    @SerializedName("square")
+    SQUARE
+}
 
-data class WeekTask(
-    val id: PlanId = UUID.randomUUID().toString(),
-    val week: WeekKey,
-    val text: String,
-    val outcomeId: PlanId? = null,
-    val done: Boolean = false,
-    val createdAt: Long = System.currentTimeMillis(),
-    val carriedFrom: WeekKey? = null
-)
+enum class ListDensity {
+    @SerializedName("comfortable")
+    COMFORTABLE,
 
-data class DayItem(
-    val id: PlanId = UUID.randomUUID().toString(),
-    val day: DayKey,
+    @SerializedName("compact")
+    COMPACT
+}
+
+enum class TextSize {
+    @SerializedName("small")
+    SMALL,
+
+    @SerializedName("medium")
+    MEDIUM,
+
+    @SerializedName("large")
+    LARGE
+}
+
+data class TodoItem(
+    val id: String = UUID.randomUUID().toString(),
     val text: String,
-    val kind: DayKind,
-    val slot: Slot? = null,
-    val weekTaskId: PlanId? = null,
+    val scope: ItemScope,
+    val periodKey: String,
+    val order: Int = 0,
     val done: Boolean = false,
     val doneAt: Long? = null,
-    val dismissed: Boolean = false,
-    val movedFrom: DayKey? = null
-)
-
-data class EveningReminder(
-    val on: Boolean = false,
-    val time: String = "21:00"
+    val createdAt: Long = System.currentTimeMillis(),
+    val dismissed: Boolean = false
 )
 
 data class Settings(
-    val eveningReminder: EveningReminder = EveningReminder(),
-    val slotReminder: Boolean = false,
-    val resetDay: Int = 0, // 0 = Sunday .. 6 = Saturday
-    val planTomorrowAfter: String = "18:00",
-    val theme: ThemeMode = ThemeMode.SYSTEM
+    val theme: ThemeMode = ThemeMode.SYSTEM,
+    val accentHex: String = "#3B6EF5",
+    val checkboxStyle: CheckboxStyle = CheckboxStyle.CIRCLE,
+    val density: ListDensity = ListDensity.COMFORTABLE,
+    val textSize: TextSize = TextSize.MEDIUM,
+    val weekStartsSunday: Boolean = false,
+    val defaultTab: PlannerTab = PlannerTab.TODAY,
+    val moveDoneToBottom: Boolean = true,
+    val hideCompleted: Boolean = false,
+    val strikethroughDone: Boolean = true,
+    val showProgress: Boolean = true,
+    val reminderOn: Boolean = false,
+    val reminderTime: String = "21:00"
 )
 
 data class PlanDoc(
-    val version: Int = 1,
-    val outcomes: List<Outcome> = emptyList(),
-    val weekTasks: List<WeekTask> = emptyList(),
-    val dayItems: List<DayItem> = emptyList(),
+    val version: Int = 2,
+    val items: List<TodoItem> = emptyList(),
     val settings: Settings = Settings()
 )

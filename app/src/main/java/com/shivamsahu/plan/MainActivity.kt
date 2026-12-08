@@ -1,41 +1,41 @@
 package com.shivamsahu.plan
 
-import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import com.shivamsahu.plan.data.PlanStore
-import com.shivamsahu.plan.notifications.ReminderReceiver
 import com.shivamsahu.plan.ui.PlanApp
 
 class MainActivity : ComponentActivity() {
 
     private lateinit var store: PlanStore
-    private var pendingDestination by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
         store = PlanStore(applicationContext)
-        pendingDestination = intent?.getStringExtra(ReminderReceiver.EXTRA_DESTINATION)
 
         setContent {
             PlanApp(
                 store = store,
-                initialDestination = pendingDestination,
-                onDestinationHandled = { pendingDestination = null }
+                onDarkThemeChange = { isDark ->
+                    if (isDark) {
+                        enableEdgeToEdge(
+                            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+                            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
+                        )
+                    } else {
+                        enableEdgeToEdge(
+                            statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+                            navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                        )
+                    }
+                }
             )
         }
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        pendingDestination = intent.getStringExtra(ReminderReceiver.EXTRA_DESTINATION)
     }
 }

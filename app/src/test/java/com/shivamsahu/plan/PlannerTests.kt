@@ -1,167 +1,134 @@
 package com.shivamsahu.plan
 
-import com.shivamsahu.plan.domain.Dates
-import com.shivamsahu.plan.domain.DayKind
+import com.shivamsahu.plan.domain.CheckboxStyle
+import com.shivamsahu.plan.domain.ListDensity
 import com.shivamsahu.plan.domain.PlanDoc
-import com.shivamsahu.plan.domain.PlanLevel
 import com.shivamsahu.plan.domain.PlanSerializer
 import com.shivamsahu.plan.domain.Planner
+import com.shivamsahu.plan.domain.PlannerTab
 import com.shivamsahu.plan.domain.Settings
-import com.shivamsahu.plan.domain.Slot
+import com.shivamsahu.plan.domain.TextSize
 import com.shivamsahu.plan.domain.ThemeMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
-import java.time.LocalTime
 
 class PlannerTests {
 
+    private val today = LocalDate.of(2026, 12, 8)
+
     @Test
-    fun hardLimits_enforcedAcrossAllThreeLevels() {
+    fun unlimitedCheckboxes_canBeAddedAcrossAllFourTabs() {
         var doc = PlanDoc()
-        val month = "2026-12"
-        val week = "2026-12-07"
-        val day = "2026-12-08"
+        repeat(10) { i -> doc = Planner.addItem(doc, PlannerTab.TODAY, "Today $i", today = today) }
+        repeat(6) { i -> doc = Planner.addItem(doc, PlannerTab.TOMORROW, "Tomorrow $i", today = today) }
+        repeat(8) { i -> doc = Planner.addItem(doc, PlannerTab.WEEK, "Week $i", today = today) }
+        repeat(7) { i -> doc = Planner.addItem(doc, PlannerTab.MONTH, "Month $i", today = today) }
 
-        // Month outcomes: max 3
-        repeat(4) { i ->
-            doc = Planner.addOutcome(doc, month, "Outcome $i")
-        }
-        assertEquals(3, Planner.outcomesForMonth(doc, month).size)
-        assertFalse(Planner.canAdd(doc, PlanLevel.OUTCOME, month))
-        assertEquals(0, Planner.remaining(doc, PlanLevel.OUTCOME, month))
-
-        // Week tasks: max 5
-        repeat(6) { i ->
-            doc = Planner.addWeekTask(doc, week, "Week task $i")
-        }
-        assertEquals(5, Planner.weekTasksForWeek(doc, week).size)
-        assertFalse(Planner.canAdd(doc, PlanLevel.WEEK_TASK, week))
-        assertEquals(0, Planner.remaining(doc, PlanLevel.WEEK_TASK, week))
-
-        // Must-do: max 1
-        doc = Planner.addDayItem(doc, day, "First must", DayKind.MUST, Slot("10:00", 25))
-        doc = Planner.addDayItem(doc, day, "Second must", DayKind.MUST, Slot("11:00", 25))
-        assertEquals(1, doc.dayItems.count { it.day == day && it.kind == DayKind.MUST })
-        assertFalse(Planner.canAdd(doc, PlanLevel.DAY_ITEM, day, DayKind.MUST))
-
-        // Nice-to-do: max 2
-        doc = Planner.addDayItem(doc, day, "Nice 1", DayKind.NICE)
-        assertEquals(1, Planner.remaining(doc, PlanLevel.DAY_ITEM, day, DayKind.NICE))
-        doc = Planner.addDayItem(doc, day, "Nice 2", DayKind.NICE)
-        doc = Planner.addDayItem(doc, day, "Nice 3", DayKind.NICE)
-        assertEquals(2, doc.dayItems.count { it.day == day && it.kind == DayKind.NICE })
-        assertFalse(Planner.canAdd(doc, PlanLevel.DAY_ITEM, day, DayKind.NICE))
+        assertEquals(10, Planner.visibleItemsForTab(doc, PlannerTab.TODAY, today).size)
+        assertEquals(6, Planner.visibleItemsForTab(doc, PlannerTab.TOMORROW, today).size)
+        assertEquals(8, Planner.visibleItemsForTab(doc, PlannerTab.WEEK, today).size)
+        assertEquals(7, Planner.visibleItemsForTab(doc, PlannerTab.MONTH, today).size)
     }
 
     @Test
-    fun carryOver_moveToDayRespectsLimits_andLetGoDismisses() {
-        val yesterday = "2026-12-07"
-        val today = "2026-12-08"
-        val tomorrow = "2026-12-09"
-
+    fun tomorrowBecomesToday_nextDay() {
         var doc = PlanDoc()
-        doc = Planner.addDayItem(doc, yesterday, "Old must", DayKind.MUST, Slot("09:00", 25), id = "m1")
-        doc = Planner.addDayItem(doc, yesterday, "Old nice", DayKind.NICE, id = "n1")
-        doc = Planner.addDayItem(doc, today, "Today must", DayKind.MUST, Slot("10:00", 25), id = "m2")
+        doc = Planner.addItem(doc, PlannerTab.TOMORROW, "Call Alex", today = today, id = "t1")
+        assertEquals(0, Planner.visibleItemsForTab(doc, PlannerTab.TODAY, today).size)
+        assertEquals(1, Planner.visibleItemsForTab(doc, PlannerTab.TOMORROW, today).size)
 
-        val pending = Planner.pendingCarryOver(doc, today)
-        assertEquals(2, pending.size)
-
-        // Today already has a must-do -> moving m1 to today fails cleanly (unchanged)
-        val afterBlockedMove = Planner.moveToDay(doc, "m1", today)
-        assertEquals(yesterday, afterBlockedMove.dayItems.first { it.id == "m1" }.day)
-
-        // Moving m1 to tomorrow succeeds and sets movedFrom
-        doc = Planner.moveToDay(doc, "m1", tomorrow)
-        val movedM1 = doc.dayItems.first { it.id == "m1" }
-        assertEquals(tomorrow, movedM1.day)
-        assertEquals(yesterday, movedM1.movedFrom)
-
-        // Letting go n1 hides it from pending and day items, while keeping history
-        doc = Planner.letGo(doc, "n1")
-        assertTrue(doc.dayItems.first { it.id == "n1" }.dismissed)
-        assertTrue(Planner.pendingCarryOver(doc, today).isEmpty())
-        assertTrue(Planner.canAdd(doc, PlanLevel.DAY_ITEM, yesterday, DayKind.NICE))
+        val nextDay = today.plusDays(1)
+        val nextDayItems = Planner.visibleItemsForTab(doc, PlannerTab.TODAY, nextDay)
+        assertEquals(1, nextDayItems.size)
+        assertEquals("Call Alex", nextDayItems.first().text)
     }
 
     @Test
-    fun winsAndFreshStart_dependOnlyOnMustDo() {
-        val mon = "2026-12-07"
-        val tue = "2026-12-08"
-        val week = "2026-12-07"
-
+    fun reorderAndShiftOrder_updatesItemOrder() {
         var doc = PlanDoc()
-        doc = Planner.addDayItem(doc, mon, "Mon must", DayKind.MUST, Slot("09:00", 25), id = "mon_m")
-        doc = Planner.addDayItem(doc, mon, "Mon nice", DayKind.NICE, id = "mon_n")
-        // Complete nice-to-do only -> NOT a win, and Tuesday needs fresh start
-        doc = Planner.toggleDayItem(doc, "mon_n")
-        assertFalse(Planner.isWin(doc, mon))
-        assertTrue(Planner.needsFreshStart(doc, tue))
+        doc = Planner.addItem(doc, PlannerTab.TODAY, "First", today = today, id = "1")
+        doc = Planner.addItem(doc, PlannerTab.TODAY, "Second", today = today, id = "2")
+        doc = Planner.addItem(doc, PlannerTab.TODAY, "Third", today = today, id = "3")
 
-        // Complete must-do -> IS a win, and Tuesday does NOT need fresh start
-        doc = Planner.toggleDayItem(doc, "mon_m")
-        assertTrue(Planner.isWin(doc, mon))
-        assertFalse(Planner.needsFreshStart(doc, tue))
+        assertEquals(listOf("1", "2", "3"), Planner.visibleItemsForTab(doc, PlannerTab.TODAY, today).map { it.id })
 
-        val wins = Planner.winsInWeek(doc, week)
-        assertEquals(listOf(true, false, false, false, false, false, false), wins)
+        doc = Planner.shiftItemOrder(doc, PlannerTab.TODAY, "3", -1, today)
+        assertEquals(listOf("1", "3", "2"), Planner.visibleItemsForTab(doc, PlannerTab.TODAY, today).map { it.id })
 
-        // Wednesday (day after Tuesday which had no must-do at all) -> no fresh start needed
-        assertFalse(Planner.needsFreshStart(doc, "2026-12-09"))
+        doc = Planner.reorderVisibleItems(doc, PlannerTab.TODAY, listOf("2", "1", "3"), today)
+        assertEquals(listOf("2", "1", "3"), Planner.visibleItemsForTab(doc, PlannerTab.TODAY, today).map { it.id })
     }
 
     @Test
-    fun monthStart_andWeeklyResetDue_behaveCorrectly() {
+    fun sorting_doneBottom_andHideCompletedRespected() {
         var doc = PlanDoc()
-        val sunday = LocalDate.of(2026, 12, 13)
-        val monday = LocalDate.of(2026, 12, 14)
+        doc = Planner.addItem(doc, PlannerTab.TODAY, "First", today = today, id = "1", nowMillis = 10L)
+        doc = Planner.addItem(doc, PlannerTab.TODAY, "Second", today = today, id = "2", nowMillis = 20L)
+        doc = Planner.addItem(doc, PlannerTab.TODAY, "Third", today = today, id = "3", nowMillis = 30L)
+        doc = Planner.toggleItem(doc, "1")
 
-        assertTrue(Planner.needsMonthStart(doc, Dates.dayKey(sunday)))
-        doc = Planner.addOutcome(doc, "2026-11", "Unfinished Nov", id = "nov_1")
-        assertEquals(1, Planner.lastMonthUnfinishedOutcomes(doc, "2026-12-01").size)
-        doc = Planner.carryForwardOutcome(doc, "nov_1", "2026-12")
-        assertFalse(Planner.needsMonthStart(doc, "2026-12-01"))
-        assertTrue(Planner.lastMonthUnfinishedOutcomes(doc, "2026-12-01").isEmpty())
+        val sorted = Planner.visibleItemsForTab(doc, PlannerTab.TODAY, today)
+        assertEquals(listOf("2", "3", "1"), sorted.map { it.id })
 
-        // On Sunday with default resetDay = 0 and next week empty -> weeklyResetDue is true
-        assertTrue(Planner.weeklyResetDue(doc, sunday))
-        assertFalse(Planner.weeklyResetDue(doc, monday))
-
-        // Once next week has a task, weeklyResetDue is false
-        doc = Planner.addWeekTask(doc, Dates.nextWeekKey(sunday), "Next week task")
-        assertFalse(Planner.weeklyResetDue(doc, sunday))
+        doc = Planner.updateSettings(doc, doc.settings.copy(hideCompleted = true))
+        val hiddenDone = Planner.visibleItemsForTab(doc, PlannerTab.TODAY, today)
+        assertEquals(listOf("2", "3"), hiddenDone.map { it.id })
     }
 
     @Test
-    fun showPlanTomorrow_respectsThreshold() {
-        val settings = Settings(planTomorrowAfter = "18:00")
-        assertFalse(Planner.showPlanTomorrow(LocalTime.of(17, 59), settings))
-        assertTrue(Planner.showPlanTomorrow(LocalTime.of(18, 0), settings))
+    fun moveBetweenBuckets_andYesterdayCarryOver() {
+        val yesterday = today.minusDays(1)
+        var doc = PlanDoc()
+        doc = Planner.addItem(doc, PlannerTab.TODAY, "Yesterday task", today = yesterday, id = "y1")
+        doc = Planner.addItem(doc, PlannerTab.TOMORROW, "Move me", today = today, id = "m1")
+
+        assertEquals(1, Planner.yesterdayUnchecked(doc, today).size)
+        doc = Planner.bringYesterdayToToday(doc, today)
+        assertEquals(0, Planner.yesterdayUnchecked(doc, today).size)
+        assertTrue(Planner.visibleItemsForTab(doc, PlannerTab.TODAY, today).any { it.id == "y1" })
+
+        doc = Planner.moveItemToTab(doc, "m1", PlannerTab.MONTH, today)
+        assertFalse(Planner.visibleItemsForTab(doc, PlannerTab.TOMORROW, today).any { it.id == "m1" })
+        assertTrue(Planner.visibleItemsForTab(doc, PlannerTab.MONTH, today).any { it.id == "m1" })
     }
 
     @Test
-    fun serializer_roundTripsExactly_andRejectsCorruptJson() {
+    fun serializer_roundTripsV2_andMigratesV1() {
         var doc = PlanDoc(
             settings = Settings(
-                slotReminder = true,
-                resetDay = 1,
-                planTomorrowAfter = "19:30",
-                theme = ThemeMode.DARK
+                theme = ThemeMode.BLACK,
+                accentHex = "#10B981",
+                checkboxStyle = CheckboxStyle.SQUARE,
+                density = ListDensity.COMPACT,
+                textSize = TextSize.LARGE,
+                weekStartsSunday = true,
+                defaultTab = PlannerTab.WEEK,
+                moveDoneToBottom = false,
+                hideCompleted = true,
+                strikethroughDone = false,
+                showProgress = false,
+                reminderOn = true,
+                reminderTime = "20:30"
             )
         )
-        doc = Planner.addOutcome(doc, "2026-12", "Ship Plan", id = "o1", nowMillis = 100L)
-        doc = Planner.addWeekTask(doc, "2026-12-07", "Build tests", outcomeId = "o1", id = "w1", nowMillis = 200L)
-        doc = Planner.addDayItem(doc, "2026-12-08", "Write core", DayKind.MUST, Slot("10:00", 45), weekTaskId = "w1", id = "d1")
-
-        val json = PlanSerializer.toJson(doc)
-        val restored = PlanSerializer.fromJson(json).getOrThrow()
+        doc = Planner.addItem(doc, PlannerTab.TODAY, "Write code", today = today, id = "i1", nowMillis = 123L)
+        val restored = PlanSerializer.fromJson(PlanSerializer.toJson(doc)).getOrThrow()
         assertEquals(doc, restored)
 
-        assertTrue(PlanSerializer.fromJson("{not valid json").isFailure)
-        assertTrue(PlanSerializer.fromJson("{\"version\": 99}").isFailure)
-        assertTrue(PlanSerializer.fromJson("[]").isFailure)
+        val v1Json = """
+            {
+              "version": 1,
+              "outcomes": [{"id": "o1", "month": "2026-12", "text": "Finish app", "done": false, "createdAt": 1}],
+              "weekTasks": [{"id": "w1", "week": "2026-12-07", "text": "Ship APK", "done": true, "createdAt": 2}],
+              "dayItems": [{"id": "d1", "day": "2026-12-08", "text": "Test on phone", "kind": "must", "done": false}]
+            }
+        """.trimIndent()
+        val migrated = PlanSerializer.fromJson(v1Json).getOrThrow()
+        assertEquals(2, migrated.version)
+        assertEquals(3, migrated.items.size)
+        assertTrue(PlanSerializer.fromJson("{bad").isFailure)
     }
 }

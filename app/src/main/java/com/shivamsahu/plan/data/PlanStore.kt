@@ -2,21 +2,17 @@ package com.shivamsahu.plan.data
 
 import android.content.Context
 import android.content.SharedPreferences
-import com.shivamsahu.plan.domain.DayItem
-import com.shivamsahu.plan.domain.DayKey
-import com.shivamsahu.plan.domain.DayKind
-import com.shivamsahu.plan.domain.MonthKey
 import com.shivamsahu.plan.domain.PlanDoc
-import com.shivamsahu.plan.domain.PlanId
 import com.shivamsahu.plan.domain.PlanSerializer
 import com.shivamsahu.plan.domain.Planner
+import com.shivamsahu.plan.domain.PlannerTab
 import com.shivamsahu.plan.domain.Settings
-import com.shivamsahu.plan.domain.Slot
-import com.shivamsahu.plan.domain.WeekKey
+import com.shivamsahu.plan.domain.TodoItem
 import com.shivamsahu.plan.notifications.NotificationHelper
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.time.LocalDate
 
 class PlanStore(
     context: Context,
@@ -30,14 +26,20 @@ class PlanStore(
 
     init {
         notificationHelper.ensureChannel()
-        notificationHelper.syncAll(_doc.value)
+        notificationHelper.syncReminder(_doc.value.settings)
     }
 
     private fun load(): PlanDoc {
-        val raw = prefs.getString(KEY_DOC, null) ?: return PlanDoc()
+        val raw = prefs.getString(KEY_DOC_V2, null)
+            ?: prefs.getString(KEY_DOC_V1, null)
+            ?: return PlanDoc()
         return PlanSerializer.fromJson(raw).getOrElse {
             val corruptKey = "$KEY_CORRUPT_PREFIX${System.currentTimeMillis()}"
-            prefs.edit().putString(corruptKey, raw).remove(KEY_DOC).apply()
+            prefs.edit()
+                .putString(corruptKey, raw)
+                .remove(KEY_DOC_V2)
+                .remove(KEY_DOC_V1)
+                .apply()
             PlanDoc()
         }
     }
@@ -45,74 +47,49 @@ class PlanStore(
     private fun commit(nextDoc: PlanDoc) {
         if (nextDoc == _doc.value) return
         _doc.value = nextDoc
-        prefs.edit().putString(KEY_DOC, PlanSerializer.toJson(nextDoc)).apply()
-        notificationHelper.syncAll(nextDoc)
+        prefs.edit().putString(KEY_DOC_V2, PlanSerializer.toJson(nextDoc)).apply()
+        notificationHelper.syncReminder(nextDoc.settings)
     }
 
     fun update(transform: (PlanDoc) -> PlanDoc) {
         commit(transform(_doc.value))
     }
 
-    fun addOutcome(month: MonthKey, text: String, carriedFrom: MonthKey? = null) =
-        update { Planner.addOutcome(it, month, text, carriedFrom) }
-
-    fun toggleOutcome(id: PlanId) =
-        update { Planner.toggleOutcome(it, id) }
-
-    fun updateOutcome(id: PlanId, text: String) =
-        update { Planner.updateOutcome(it, id, text) }
-
-    fun deleteOutcome(id: PlanId) =
-        update { Planner.deleteOutcome(it, id) }
-
-    fun carryForwardOutcome(id: PlanId, targetMonth: MonthKey) =
-        update { Planner.carryForwardOutcome(it, id, targetMonth) }
-
-    fun addWeekTask(week: WeekKey, text: String, outcomeId: PlanId? = null) =
-        update { Planner.addWeekTask(it, week, text, outcomeId) }
-
-    fun toggleWeekTask(id: PlanId) =
-        update { Planner.toggleWeekTask(it, id) }
-
-    fun updateWeekTask(id: PlanId, text: String, outcomeId: PlanId?) =
-        update { Planner.updateWeekTask(it, id, text, outcomeId) }
-
-    fun deleteWeekTask(id: PlanId) =
-        update { Planner.deleteWeekTask(it, id) }
-
-    fun carryForwardWeekTask(id: PlanId, targetWeek: WeekKey) =
-        update { Planner.carryForwardWeekTask(it, id, targetWeek) }
-
-    fun addDayItem(
-        day: DayKey,
+    fun addItem(
+        tab: PlannerTab,
         text: String,
-        kind: DayKind,
-        slot: Slot? = null,
-        weekTaskId: PlanId? = null
-    ) = update { Planner.addDayItem(it, day, text, kind, slot, weekTaskId) }
+        today: LocalDate = LocalDate.now()
+    ) = update { Planner.addItem(it, tab, text, today) }
 
-    fun setDayPlan(
-        day: DayKey,
-        mustText: String,
-        mustSlot: Slot,
-        mustWeekTaskId: PlanId? = null,
-        niceTexts: List<String> = emptyList()
-    ) = update { Planner.setDayPlan(it, day, mustText, mustSlot, mustWeekTaskId, niceTexts) }
+    fun toggleItem(id: String) =
+        update { Planner.toggleItem(it, id) }
 
-    fun toggleDayItem(id: PlanId) =
-        update { Planner.toggleDayItem(it, id) }
+    fun updateItemText(id: String, text: String) =
+        update { Planner.updateItemText(it, id, text) }
 
-    fun updateDayItem(id: PlanId, text: String, slot: Slot? = null) =
-        update { Planner.updateDayItem(it, id, text, slot) }
+    fun moveItemToTab(id: String, targetTab: PlannerTab, today: LocalDate = LocalDate.now()) =
+        update { Planner.moveItemToTab(it, id, targetTab, today) }
 
-    fun deleteDayItem(id: PlanId) =
-        update { Planner.deleteDayItem(it, id) }
+    fun reorderVisibleItems(tab: PlannerTab, orderedIds: List<String>, today: LocalDate = LocalDate.now()) =
+        update { Planner.reorderVisibleItems(it, tab, orderedIds, today) }
 
-    fun moveToDay(itemId: PlanId, targetDay: DayKey) =
-        update { Planner.moveToDay(it, itemId, targetDay) }
+    fun shiftItemOrder(tab: PlannerTab, id: String, delta: Int, today: LocalDate = LocalDate.now()) =
+        update { Planner.shiftItemOrder(it, tab, id, delta, today) }
 
-    fun letGo(itemId: PlanId) =
-        update { Planner.letGo(it, itemId) }
+    fun restoreItem(item: TodoItem) =
+        update { Planner.restoreItem(it, item) }
+
+    fun deleteItem(id: String) =
+        update { Planner.deleteItem(it, id) }
+
+    fun clearDone(tab: PlannerTab, today: LocalDate = LocalDate.now()) =
+        update { Planner.clearDone(it, tab, today) }
+
+    fun bringYesterdayToToday(today: LocalDate = LocalDate.now()) =
+        update { Planner.bringYesterdayToToday(it, today) }
+
+    fun dismissYesterday(today: LocalDate = LocalDate.now()) =
+        update { Planner.dismissYesterday(it, today) }
 
     fun updateSettings(settings: Settings) =
         update { Planner.updateSettings(it, settings) }
@@ -122,13 +99,14 @@ class PlanStore(
     fun importJson(json: String): Result<PlanDoc> =
         PlanSerializer.fromJson(json).onSuccess { restored ->
             _doc.value = restored
-            prefs.edit().putString(KEY_DOC, PlanSerializer.toJson(restored)).apply()
-            notificationHelper.syncAll(restored)
+            prefs.edit().putString(KEY_DOC_V2, PlanSerializer.toJson(restored)).apply()
+            notificationHelper.syncReminder(restored.settings)
         }
 
     companion object {
         private const val PREFS_NAME = "plan_storage"
-        const val KEY_DOC = "plan:v1"
+        const val KEY_DOC_V1 = "plan:v1"
+        const val KEY_DOC_V2 = "plan:v2"
         const val KEY_CORRUPT_PREFIX = "plan:corrupt:"
     }
 }

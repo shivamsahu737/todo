@@ -19,28 +19,13 @@ object Dates {
 
     fun parseDayKey(key: String): LocalDate = LocalDate.parse(key, DAY_FMT)
 
-    fun weekKey(date: LocalDate = LocalDate.now()): String {
-        val monday = date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-        return dayKey(monday)
-    }
-
-    fun weekKeyFromDay(dayKey: String): String = weekKey(parseDayKey(dayKey))
-
-    fun nextWeekKey(date: LocalDate = LocalDate.now()): String = weekKey(date.plusWeeks(1))
-
-    fun prevWeekKey(weekKey: String): String = addDays(weekKey, -7)
-
-    fun weekDays(weekKey: String): List<LocalDate> {
-        val monday = parseDayKey(weekKey)
-        return (0L..6L).map { monday.plusDays(it) }
+    fun weekKey(date: LocalDate = LocalDate.now(), weekStartsSunday: Boolean = false): String {
+        val startDay = if (weekStartsSunday) DayOfWeek.SUNDAY else DayOfWeek.MONDAY
+        val firstDay = date.with(TemporalAdjusters.previousOrSame(startDay))
+        return dayKey(firstDay)
     }
 
     fun monthKey(date: LocalDate = LocalDate.now()): String = YearMonth.from(date).format(MONTH_FMT)
-
-    fun monthKeyFromDay(dayKey: String): String = monthKey(parseDayKey(dayKey))
-
-    fun prevMonthKey(monthKey: String): String =
-        YearMonth.parse(monthKey, MONTH_FMT).minusMonths(1).format(MONTH_FMT)
 
     fun addDays(dayKey: String, delta: Long): String = dayKey(parseDayKey(dayKey).plusDays(delta))
 
@@ -56,11 +41,6 @@ object Dates {
     fun formatTime(hour: Int, minute: Int): String =
         String.format(Locale.US, "%02d:%02d", hour.coerceIn(0, 23), minute.coerceIn(0, 59))
 
-    fun isAfterTime(now: LocalTime, hhMm: String): Boolean {
-        val target = parseTime(hhMm) ?: return false
-        return !now.isBefore(target)
-    }
-
     fun zonedMillisFor(
         dayKey: String,
         hhMm: String,
@@ -71,10 +51,7 @@ object Dates {
         return ZonedDateTime.of(date, time, zoneId).toInstant().toEpochMilli()
     }
 
-    /** 0 = Sunday, 1 = Monday, ..., 6 = Saturday */
-    fun dayOfWeekIndex(date: LocalDate): Int = date.dayOfWeek.value % 7
-
-    fun formatTodayHeader(date: LocalDate): String =
+    fun formatDaySubtitle(date: LocalDate): String =
         date.format(DateTimeFormatter.ofPattern("EEEE, d MMM", Locale.getDefault()))
 
     fun formatWeekRange(weekKey: String): String {
@@ -94,16 +71,5 @@ object Dates {
         val ym = YearMonth.parse(monthKey, MONTH_FMT)
         val name = ym.month.getDisplayName(TextStyle.FULL, Locale.getDefault())
         return if (ym.year == referenceDate.year) name else "$name ${ym.year}"
-    }
-
-    fun formatRelativeDayLabel(dayKey: String, todayKey: String): String {
-        val yesterday = addDays(todayKey, -1)
-        val tomorrow = addDays(todayKey, 1)
-        return when (dayKey) {
-            yesterday -> "yesterday"
-            todayKey -> "today"
-            tomorrow -> "tomorrow"
-            else -> parseDayKey(dayKey).format(DateTimeFormatter.ofPattern("d MMM", Locale.getDefault()))
-        }
     }
 }

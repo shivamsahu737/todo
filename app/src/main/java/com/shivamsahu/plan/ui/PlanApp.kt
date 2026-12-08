@@ -12,11 +12,28 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DateRange
+import androidx.compose.material.icons.rounded.List
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -24,101 +41,142 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.shivamsahu.plan.data.PlanStore
-import com.shivamsahu.plan.notifications.ReminderReceiver
-import com.shivamsahu.plan.ui.screens.MonthScreen
-import com.shivamsahu.plan.ui.screens.PlanTomorrowScreen
+import com.shivamsahu.plan.domain.PlannerTab
+import com.shivamsahu.plan.ui.components.AddTaskSheet
+import com.shivamsahu.plan.ui.screens.ChecklistPage
 import com.shivamsahu.plan.ui.screens.SettingsScreen
-import com.shivamsahu.plan.ui.screens.TodayScreen
-import com.shivamsahu.plan.ui.screens.WeekScreen
-import com.shivamsahu.plan.ui.screens.WeeklyResetScreen
-import com.shivamsahu.plan.ui.theme.LocalPlanColors
+import com.shivamsahu.plan.ui.theme.LocalPlanStyle
 import com.shivamsahu.plan.ui.theme.PlanTapSize
 import com.shivamsahu.plan.ui.theme.PlanTheme
-
-enum class PlanTab(val label: String) {
-    TODAY("Today"),
-    WEEK("Week"),
-    MONTH("Month")
-}
-
-private enum class OverlayFlow {
-    NONE,
-    PLAN_TOMORROW,
-    WEEKLY_RESET,
-    SETTINGS
-}
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 @Composable
 fun PlanApp(
     store: PlanStore,
-    initialDestination: String? = null,
-    onDestinationHandled: () -> Unit = {}
+    onDarkThemeChange: (Boolean) -> Unit = {}
 ) {
     val doc by store.doc.collectAsState()
-    var activeTab by remember { mutableStateOf(PlanTab.TODAY) }
-    var overlay by remember { mutableStateOf(OverlayFlow.NONE) }
+    val tabs = PlannerTab.entries
+    val initialPage = remember {
+        tabs.indexOf(doc.settings.defaultTab).coerceAtLeast(0)
+    }
+    val pagerState = rememberPagerState(initialPage = initialPage, pageCount = { tabs.size })
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
 
-    LaunchedEffect(initialDestination) {
-        when (initialDestination) {
-            ReminderReceiver.DEST_PLAN_TOMORROW -> {
-                activeTab = PlanTab.TODAY
-                overlay = OverlayFlow.PLAN_TOMORROW
-                onDestinationHandled()
-            }
-            ReminderReceiver.DEST_TODAY -> {
-                activeTab = PlanTab.TODAY
-                overlay = OverlayFlow.NONE
-                onDestinationHandled()
-            }
+    var showSettings by remember { mutableStateOf(false) }
+    var showAddSheet by remember { mutableStateOf(false) }
+    var todayDate by remember { mutableStateOf(LocalDate.now()) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            todayDate = LocalDate.now()
+            delay(30_000L)
         }
     }
 
-    if (overlay != OverlayFlow.NONE) {
-        BackHandler {
-            overlay = OverlayFlow.NONE
-        }
+    if (showSettings) {
+        BackHandler { showSettings = false }
     }
 
-    PlanTheme(themeMode = doc.settings.theme) {
-        val colors = LocalPlanColors.current
+    PlanTheme(settings = doc.settings) {
+        val style = LocalPlanStyle.current
+        val colors = style.colors
+
+        LaunchedEffect(style.isDark) {
+            onDarkThemeChange(style.isDark)
+        }
+
+        val currentTab = tabs[pagerState.currentPage]
 
         Scaffold(
             containerColor = colors.bg,
+            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+            floatingActionButton = {
+                if (!showSettings) {
+                    FloatingActionButton(
+                        onClick = { showAddSheet = true },
+                        shape = CircleShape,
+                        containerColor = colors.accent,
+                        contentColor = Color.White,
+                        elevation = FloatingActionButtonDefaults.elevation(
+                            defaultElevation = 3.dp,
+                            pressedElevation = 6.dp
+                        )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = "Add checkbox",
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+                }
+            },
             bottomBar = {
-                if (overlay == OverlayFlow.NONE) {
+                if (!showSettings) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(colors.bg)
+                            .background(colors.card)
                             .navigationBarsPadding(),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         HorizontalDivider(color = colors.line)
                         Row(
                             modifier = Modifier
-                                .widthIn(max = 520.dp)
-                                .fillMaxWidth(),
+                                .widthIn(max = 560.dp)
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
                             horizontalArrangement = Arrangement.SpaceEvenly
                         ) {
-                            PlanTab.entries.forEach { tab ->
-                                val selected = activeTab == tab
-                                Box(
+                            tabs.forEachIndexed { index, tab ->
+                                val selected = pagerState.currentPage == index
+                                val icon = when (tab) {
+                                    PlannerTab.TODAY -> Icons.Rounded.CheckCircle
+                                    PlannerTab.TOMORROW -> Icons.Rounded.DateRange
+                                    PlannerTab.WEEK -> Icons.Rounded.List
+                                    PlannerTab.MONTH -> Icons.Rounded.Star
+                                }
+                                Column(
                                     modifier = Modifier
                                         .weight(1f)
                                         .defaultMinSize(minHeight = PlanTapSize)
-                                        .clickable { activeTab = tab }
-                                        .padding(vertical = 12.dp),
-                                    contentAlignment = Alignment.Center
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .clickable {
+                                            scope.launch { pagerState.animateScrollToPage(index) }
+                                        }
+                                        .padding(vertical = 6.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
                                 ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(if (selected) colors.accentSoft else Color.Transparent)
+                                            .padding(horizontal = 14.dp, vertical = 4.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = icon,
+                                            contentDescription = tab.shortLabel,
+                                            tint = if (selected) colors.accent else colors.muted,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
                                     Text(
-                                        text = tab.label,
-                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                        text = tab.shortLabel,
+                                        style = MaterialTheme.typography.labelMedium.copy(
                                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                                         ),
                                         color = if (selected) colors.accent else colors.muted
@@ -133,66 +191,63 @@ fun PlanApp(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .statusBarsPadding()
                     .padding(innerPadding),
                 contentAlignment = Alignment.TopCenter
             ) {
                 Box(
                     modifier = Modifier
-                        .widthIn(max = 520.dp)
+                        .widthIn(max = 560.dp)
                         .fillMaxSize()
                 ) {
-                    when (overlay) {
-                        OverlayFlow.PLAN_TOMORROW -> {
-                            PlanTomorrowScreen(
+                    if (showSettings) {
+                        SettingsScreen(
+                            doc = doc,
+                            store = store,
+                            onClose = { showSettings = false }
+                        )
+                    } else {
+                        HorizontalPager(
+                            state = pagerState,
+                            modifier = Modifier.fillMaxSize()
+                        ) { page ->
+                            ChecklistPage(
+                                tab = tabs[page],
+                                today = todayDate,
                                 doc = doc,
                                 store = store,
-                                onDone = { overlay = OverlayFlow.NONE }
+                                onOpenSettings = { showSettings = true },
+                                onSwipeActionFeedback = { msg, undo ->
+                                    scope.launch {
+                                        snackbarHostState.currentSnackbarData?.dismiss()
+                                        val result = snackbarHostState.showSnackbar(
+                                            message = msg,
+                                            actionLabel = "Undo",
+                                            duration = SnackbarDuration.Short
+                                        )
+                                        if (result == SnackbarResult.ActionPerformed) {
+                                            undo()
+                                        }
+                                    }
+                                }
                             )
-                        }
-
-                        OverlayFlow.WEEKLY_RESET -> {
-                            WeeklyResetScreen(
-                                doc = doc,
-                                store = store,
-                                onDone = { overlay = OverlayFlow.NONE }
-                            )
-                        }
-
-                        OverlayFlow.SETTINGS -> {
-                            SettingsScreen(
-                                doc = doc,
-                                store = store,
-                                onClose = { overlay = OverlayFlow.NONE }
-                            )
-                        }
-
-                        OverlayFlow.NONE -> {
-                            when (activeTab) {
-                                PlanTab.TODAY -> TodayScreen(
-                                    doc = doc,
-                                    store = store,
-                                    onOpenSettings = { overlay = OverlayFlow.SETTINGS },
-                                    onOpenPlanTomorrow = { overlay = OverlayFlow.PLAN_TOMORROW }
-                                )
-
-                                PlanTab.WEEK -> WeekScreen(
-                                    doc = doc,
-                                    store = store,
-                                    onOpenSettings = { overlay = OverlayFlow.SETTINGS },
-                                    onOpenWeeklyReset = { overlay = OverlayFlow.WEEKLY_RESET }
-                                )
-
-                                PlanTab.MONTH -> MonthScreen(
-                                    doc = doc,
-                                    store = store,
-                                    onOpenSettings = { overlay = OverlayFlow.SETTINGS }
-                                )
-                            }
                         }
                     }
                 }
             }
+        }
+
+        if (showAddSheet) {
+            AddTaskSheet(
+                initialTab = currentTab,
+                onDismiss = { showAddSheet = false },
+                onAdd = { targetTab, text ->
+                    store.addItem(targetTab, text, todayDate)
+                    val targetIdx = tabs.indexOf(targetTab)
+                    if (targetIdx != pagerState.currentPage && targetIdx >= 0) {
+                        scope.launch { pagerState.animateScrollToPage(targetIdx) }
+                    }
+                }
+            )
         }
     }
 }
